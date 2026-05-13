@@ -1,0 +1,7 @@
+gluetun/*
+!gluetun/.gitkeep
+
+qbittorrent/*
+!qbittorrent/.gitkeep
+
+.env

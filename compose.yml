@@ -1,0 +1,43 @@
+services:
+
+  gluetun:
+    image: qmcgaw/gluetun
+    container_name: Gluetun
+    cap_add:
+      - NET_ADMIN
+    volumes:
+      - ./gluetun:/gluetun
+    environment:
+      # Set the VPN service provider and credentials.
+      - VPN_SERVICE_PROVIDER=${VPN_SERVICE_PROVIDER}
+      - SERVER_REGIONS=${VPN_SERVER_REGIONS}
+      - OPENVPN_USER=${OPENVPN_USER}
+      - OPENVPN_PASSWORD=${OPENVPN_PASSWORD}
+      # Required for qBittorrent to work with port forwarding, as it needs to know the public IP address and the forwarded port.
+      - PORT_FORWARD_ONLY=true
+      - VPN_PORT_FORWARDING=on
+      # The following commands will be executed when a new port is forwarded, and it updates qBittorrent's listen port and network interface.
+      - VPN_PORT_FORWARDING_UP_COMMAND=/bin/sh -c 'wget -O- -nv --retry-connrefused --post-data "json={\"listen_port\":{{PORT}},\"current_network_interface\":\"{{VPN_INTERFACE}}\",\"random_port\":false,\"upnp\":false}" http://127.0.0.1:${QBITTORRENT_WEBUI_PORT:-8081}/api/v2/app/setPreferences'
+      # The following command will be executed when the port forwarding is down, and it resets qBittorrent's listen port to 0 (random) and network interface to loopback.
+      - VPN_PORT_FORWARDING_DOWN_COMMAND=/bin/sh -c 'wget -O- -nv --retry-connrefused --post-data "json={\"listen_port\":0,\"current_network_interface\":\"lo\"}" http://127.0.0.1:${QBITTORRENT_WEBUI_PORT:-8081}/api/v2/app/setPreferences'
+    ports:
+      - ${QBITTORRENT_WEBUI_PORT:-8081}:${QBITTORRENT_WEBUI_PORT:-8081} # qBittorrent Web UI
+    restart: unless-stopped
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qBittorrent
+    network_mode: service:gluetun
+    depends_on:
+      gluetun:
+        condition: service_healthy
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=${QBITTORRENT_TZ:-UTC}
+      - WEBUI_PORT=${QBITTORRENT_WEBUI_PORT:-8081}
+    volumes:
+      - ./qbittorrent/config:/config
+      - ./qbittorrent/downloads:/downloads
+      - ./qbittorrent/torrents:/torrents
+    restart: unless-stopped
